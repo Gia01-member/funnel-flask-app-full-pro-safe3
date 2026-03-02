@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Funnel Calculator（層別ファネル逆算）</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>Funnel Calculator</h1>
+      <p class="sub">配分プリセット × CPC/CTR/CVR から、クリック・imp・広告費を逆算します（CSV/PDF出力可）</p>
+    </header>
+
+    <form method="post" class="card">
+      <div class="grid2">
+        <div>
+          <label>配分プリセット</label>
+          <select name="preset">
+            {% for name in presets.keys() %}
+              <option value="{{name}}" {% if name==preset_name %}selected{% endif %}>{{name}}</option>
+            {% endfor %}
+          </select>
+          <div class="meta">
+            <div>種別：<b>{{ meta.kind }}</b></div>
+            <div>業界：<b>{{ meta.industry }}</b></div>
+            <div>目標ROAS：<b>{{ meta.roas }}</b></div>
+            <div>想定LTV：<b>{{ meta.ltv }}</b></div>
+            <div>参考CPA：<b>{{ meta.cpa_ref }}</b></div>
+          </div>
+          <small>※ ロゴ差し替え：static/logo.png を置換</small>
+        </div>
+
+        <div>
+          <label>モード</label>
+          <div class="radio">
+            <label><input type="radio" name="mode" value="cv" {% if mode=="cv" %}checked{% endif %}> 目標CVから逆算</label>
+            <label><input type="radio" name="mode" value="revenue" {% if mode=="revenue" %}checked{% endif %}> 売上目標から逆算</label>
+          </div>
+
+          <div class="grid3">
+            <div>
+              <label>目標CV（件）</label>
+              <input name="target_cv" type="number" step="0.1" value="{{ '%.2f'|format(target_cv) }}">
+            </div>
+            <div>
+              <label>売上目標（円）</label>
+              <input name="revenue_goal" type="number" step="1" value="{{ revenue_goal }}">
+            </div>
+            <div>
+              <label>単価（円/1CV）</label>
+              <input name="aov" type="number" step="1" value="{{ aov }}">
+            </div>
+          </div>
+
+          <div class="grid3">
+            <div>
+              <label>成約率（CV→売上化 %）</label>
+              <input name="close_rate" type="number" step="0.1" value="{{ close_rate }}">
+              <small>※ CV=リードの場合だけ使う。購入CVなら100%</small>
+            </div>
+            <div class="btnrow">
+              <button type="submit">計算する</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <h2>層別の入力（%は 例：1.5 と入力 → 1.5%）</h2>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>層</th>
+              <th>CPC（円）</th>
+              <th>CTR（%）</th>
+              <th>CVR（%）</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for layer in ["潜在層","準顕在層","顕在層","コア層"] %}
+            <tr>
+              <td><b>{{layer}}</b></td>
+              <td><input name="cpc_{{layer}}" type="number" step="1" value="{{ inputs[layer].cpc }}"></td>
+              <td><input name="ctr_{{layer}}" type="number" step="0.01" value="{{ '%.2f'|format(inputs[layer].ctr*100) }}"></td>
+              <td><input name="cvr_{{layer}}" type="number" step="0.01" value="{{ '%.2f'|format(inputs[layer].cvr*100) }}"></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+
+    <section class="card">
+      <div class="toolbar">
+        <h2>計算結果</h2>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap; width:100%; justify-content:flex-start;">
+          <form method="post" action="/export.csv">
+            <input type="hidden" name="preset" value="{{preset_name}}">
+            <input type="hidden" name="mode" value="{{mode}}">
+            <input type="hidden" name="target_cv" value="{{target_cv}}">
+            <input type="hidden" name="revenue_goal" value="{{revenue_goal}}">
+            <input type="hidden" name="aov" value="{{aov}}">
+            <input type="hidden" name="close_rate" value="{{close_rate}}">
+            {% for layer in ["潜在層","準顕在層","顕在層","コア層"] %}
+              <input type="hidden" name="cpc_{{layer}}" value="{{ inputs[layer].cpc }}">
+              <input type="hidden" name="ctr_{{layer}}" value="{{ inputs[layer].ctr*100 }}">
+              <input type="hidden" name="cvr_{{layer}}" value="{{ inputs[layer].cvr*100 }}">
+            {% endfor %}
+            <button type="submit" class="ghost">CSV出力</button>
+          </form>
+
+          <form method="post" action="/report.pdf">
+            <input type="hidden" name="preset" value="{{preset_name}}">
+            <input type="hidden" name="mode" value="{{mode}}">
+            <input type="hidden" name="target_cv" value="{{target_cv}}">
+            <input type="hidden" name="revenue_goal" value="{{revenue_goal}}">
+            <input type="hidden" name="aov" value="{{aov}}">
+            <input type="hidden" name="close_rate" value="{{close_rate}}">
+            {% for layer in ["潜在層","準顕在層","顕在層","コア層"] %}
+              <input type="hidden" name="cpc_{{layer}}" value="{{ inputs[layer].cpc }}">
+              <input type="hidden" name="ctr_{{layer}}" value="{{ inputs[layer].ctr*100 }}">
+              <input type="hidden" name="cvr_{{layer}}" value="{{ inputs[layer].cvr*100 }}">
+            {% endfor %}
+            <button type="submit" class="ghost">PDF出力</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th>層</th>
+              <th>配分</th>
+              <th>目標CV</th>
+              <th>平均CPC</th>
+              <th>平均CTR</th>
+              <th>平均CVR</th>
+              <th>平均CPA</th>
+              <th>必要クリック数</th>
+              <th>必要imp</th>
+              <th>推定広告費</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr>
+              <td><b>{{r.layer}}</b></td>
+              <td>{{ (r.alloc*100)|round(2) }}%</td>
+              <td>{{ r.target_cv|round(2) }}</td>
+              <td>¥{{ r.cpc|round(0)|int }}</td>
+              <td>{{ (r.ctr*100)|round(2) }}%</td>
+              <td>{{ (r.cvr*100)|round(2) }}%</td>
+              <td>¥{{ r.cpa|round(0)|int }}</td>
+              <td>{{ r.needed_clicks|round(0)|int }}</td>
+              <td>{{ r.needed_imps|round(0)|int }}</td>
+              <td>¥{{ r.est_budget|round(0)|int }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th colspan="2">合計</th>
+              <th>{{ totals.cv|round(2) }}</th>
+              <th colspan="4"></th>
+              <th>{{ totals.clicks|round(0)|int }}</th>
+              <th>{{ totals.imps|round(0)|int }}</th>
+              <th>¥{{ totals.budget|round(0)|int }}</th>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <p class="note">PDFが落ちない場合は static/logo.png を壊れていないPNGに置換してください（このZIPは壊れないプレースホルダ入り）。</p>
+    </section>
+
+    <footer class="footer">
+      <small>Flask + Render deploy ready</small>
+    </footer>
+  </div>
+</body>
+</html>
